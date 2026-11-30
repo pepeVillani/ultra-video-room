@@ -1,0 +1,39 @@
+import os, secrets, asyncio, json, urllib.request
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi.responses import FileResponse
+app=FastAPI()
+peers={}
+KEY=os.getenv('ROOM_KEY','')
+def authorized(key): return bool(KEY) and secrets.compare_digest(key,KEY)
+@app.get('/')
+def home(): return {'status':'online','project':'Ultra Interactive'}
+@app.get('/totem')
+def totem(): return FileResponse('static/totem.html')
+@app.get('/ice')
+async def ice(key:str):
+ if not authorized(key): raise HTTPException(403)
+ token=os.getenv('TURN_TOKEN_ID'); api=os.getenv('TURN_API_TOKEN')
+ if not token or not api: return {'iceServers':[{'urls':'stun:stun.cloudflare.com:3478'}]}
+ def fetch():
+  req=urllib.request.Request(f'https://rtc.live.cloudflare.com/v1/turn/keys/{token}/credentials/generate-ice-servers',data=b'{"ttl":86400}',headers={'Authorization':f'Bearer {api}','Content-Type':'application/json'})
+  with urllib.request.urlopen(req,timeout=10) as r: return json.load(r)
+ return await asyncio.to_thread(fetch)
+async def broadcast():
+ for ws in list(peers.values()):
+  try: await ws.send_json({'type':'peers','ids':list(peers)})
+  except Exception: pass
+@app.websocket('/ws/{id}')
+async def socket(ws:WebSocket,id:int):
+ if id not in (1,2,3) or not authorized(ws.query_params.get('key','')): await ws.close(code=1008); return
+ await ws.accept()
+ old=peers.get(id); peers[id]=ws
+ if old: await old.close(code=4000)
+ await broadcast()
+ try:
+  while True:
+   msg=await ws.receive_json(); target=peers.get(msg.get('to'))
+   if target and msg.get('type') in ('offer','answer','ice'):
+    await target.send_json({'type':msg['type'],'from':id,'data':msg.get('data')})
+ except (WebSocketDisconnect,RuntimeError): pass
+ finally:
+  if peers.get(id) is ws: peers.pop(id); await broadcast()
