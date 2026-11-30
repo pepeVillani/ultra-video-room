@@ -27,6 +27,10 @@ export async function setupAR(raw,id,key,lite=false,options={}){
    const matrix=new THREE.Matrix4().set(...face.m);
    const rotation=new THREE.Matrix4().extractRotation(matrix);
    pose.setFromRotationMatrix(rotation).normalize();
+   // Correct reversed horizontal head rotation, preserving pitch and roll.
+   const angles = new THREE.Euler().setFromQuaternion(pose, 'YXZ');
+   angles.y = -angles.y;
+   pose.setFromEuler(angles).normalize();
  }else{
    const le=f[33],re=f[263];
    pose.setFromAxisAngle(new THREE.Vector3(0,0,1),-Math.atan2((re.y-le.y)*h,(re.x-le.x)*w));
