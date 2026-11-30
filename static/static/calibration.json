@@ -1,0 +1,207 @@
+{
+  "soft": {
+    "cappello-di-natale": {
+      "anchor": 10,
+      "scale": 1.17,
+      "x": 0.16,
+      "y": -0.54,
+      "rx": 21,
+      "ry": 35,
+      "rz": 9,
+      "z": -0.78
+    },
+    "cappello-da-elfo": {
+      "anchor": 10,
+      "scale": 1.42,
+      "x": 0,
+      "y": -0.49,
+      "rx": 3,
+      "ry": -7,
+      "rz": -1,
+      "z": -0.75
+    },
+    "ciuffo-pop": {
+      "anchor": 10,
+      "scale": 1.15,
+      "x": 0,
+      "y": -0.13,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "coroncina-di-agrifoglio": {
+      "anchor": 10,
+      "scale": 1.18,
+      "x": 0,
+      "y": 0,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "orecchie-da-cervo": {
+      "anchor": 10,
+      "scale": 1.25,
+      "x": 0,
+      "y": -0.22,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "occhiali-enormi-buffi": {
+      "anchor": 168,
+      "scale": 1.12,
+      "x": 0,
+      "y": 0.04,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "sopracciglia-xxl": {
+      "anchor": 168,
+      "scale": 0.94,
+      "x": 0,
+      "y": -0.15,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "baffi-e-naso-da-coniglio": {
+      "anchor": 1,
+      "scale": 1.15,
+      "x": 0,
+      "y": 0,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "barba-lunghissima": {
+      "anchor": 152,
+      "scale": 1.23,
+      "x": 0,
+      "y": 0.42,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "z": -0.2
+    },
+    "guance-a-cuore": {
+      "anchor": 1,
+      "scale": 1.05,
+      "x": 0,
+      "y": -0.12,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "orecchini-a-pallina": {
+      "anchor": 1,
+      "scale": 1.25,
+      "x": 0,
+      "y": 0.22,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    }
+  },
+  "flat": {
+    "cappello-di-natale": {
+      "anchor": 10,
+      "scale": 1.18,
+      "x": 0,
+      "y": -0.26,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "cappello-da-elfo": {
+      "anchor": 10,
+      "scale": 1.18,
+      "x": 0,
+      "y": -0.26,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "ciuffo-pop": {
+      "anchor": 10,
+      "scale": 1.15,
+      "x": 0,
+      "y": -0.13,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "coroncina-di-agrifoglio": {
+      "anchor": 10,
+      "scale": 1.18,
+      "x": 0,
+      "y": 0,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "orecchie-da-cervo": {
+      "anchor": 10,
+      "scale": 1.25,
+      "x": 0,
+      "y": -0.22,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "occhiali-enormi-buffi": {
+      "anchor": 168,
+      "scale": 1.12,
+      "x": 0,
+      "y": 0.04,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "sopracciglia-xxl": {
+      "anchor": 168,
+      "scale": 0.94,
+      "x": 0,
+      "y": -0.15,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "baffi-e-naso-da-coniglio": {
+      "anchor": 1,
+      "scale": 1.15,
+      "x": 0,
+      "y": 0,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "barba-lunghissima": {
+      "anchor": 152,
+      "scale": 0.95,
+      "x": 0,
+      "y": -0.05,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "guance-a-cuore": {
+      "anchor": 1,
+      "scale": 1.05,
+      "x": 0,
+      "y": 0.06,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    },
+    "orecchini-a-pallina": {
+      "anchor": 1,
+      "scale": 1.25,
+      "x": 0,
+      "y": 0.22,
+      "rx": 0,
+      "ry": 0,
+      "rz": 0
+    }
+  }
+}
