@@ -20,10 +20,23 @@ export async function setupAR(raw,id,key,lite=false,options={}){
  if(!options.manual){poll();setInterval(poll,700);}
  let lastFrame=-Infinity;
  function frame(now){requestAnimationFrame(frame);if(now-lastFrame<1000/fps-2)return;lastFrame=now;inputCtx.drawImage(source,0,0,w,h);if(model&&effect!=='none'&&source.currentTime!==last&&now-lastDetect>(lite?150:80)){last=source.currentTime;lastDetect=now;try{const r=model.detectForVideo(input,now);faces=r.faceLandmarks.map((f,i)=>({f,m:r.facialTransformationMatrixes[i]?.data}))}catch(e){faces=[]}}if(effect==='none')faces=[];
- contexts.forEach((ctx,i)=>{ctx.drawImage(input,0,0,w,h);const v=views[i];if(!v||effect==='none'||!faces.length)return;v.objects.forEach((obj,j)=>{const face=faces[j],p=settings(i,effect);obj.visible=!!(face&&p);if(!obj.visible)return;const f=face.f,a=f[234],b=f[454],anchor=f[p.anchor],width=Math.hypot((b.x-a.x)*w,(b.y-a.y)*h);obj.position.set(anchor.x*w-w/2+p.x*width,h/2-anchor.y*h-p.y*width,0);obj.scale.setScalar(width*p.scale);const le=f[33],re=f[263],nose=f[1];const roll=-Math.atan2((re.y-le.y)*h,(re.x-le.x)*w);const eyeMid=(le.x+re.x)/2;const yaw=THREE.MathUtils.clamp((nose.x-eyeMid)*w/Math.max(width,1)*2.2,-0.65,0.65);obj.rotation.set(p.rx*Math.PI/180,-yaw+p.ry*Math.PI/180,roll+p.rz*Math.PI/180,'ZYX');
- // Align the actual rotated geometry, not the FBX pivot.
- obj.updateMatrixWorld(true);const box=v.bounds.clone().applyMatrix4(obj.matrixWorld);const center=box.getCenter(new THREE.Vector3());
- if(Number.isFinite(center.x)){obj.position.x+=anchor.x*w-w/2+p.x*width-center.x;obj.position.y+=h/2-anchor.y*h-p.y*width-center.y;}
+ contexts.forEach((ctx,i)=>{ctx.drawImage(input,0,0,w,h);const v=views[i];if(!v||effect==='none'||!faces.length)return;v.objects.forEach((obj,j)=>{const face=faces[j],p=settings(i,effect);obj.visible=!!(face&&p);if(!obj.visible)return;const f=face.f,a=f[234],b=f[454],anchor=f[p.anchor];
+ const width=Math.hypot((b.x-a.x)*w,(b.y-a.y)*h,(b.z-a.z)*w);
+ const pose=new THREE.Quaternion();
+ if(face.m?.length===16){
+   const matrix=new THREE.Matrix4().set(...face.m);
+   const rotation=new THREE.Matrix4().extractRotation(matrix);
+   pose.setFromRotationMatrix(rotation).normalize();
+ }else{
+   const le=f[33],re=f[263];
+   pose.setFromAxisAngle(new THREE.Vector3(0,0,1),-Math.atan2((re.y-le.y)*h,(re.x-le.x)*w));
+ }
+ const correction=new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rx*Math.PI/180,p.ry*Math.PI/180,p.rz*Math.PI/180,'ZYX'));
+ const offset=new THREE.Vector3(p.x*width,-p.y*width,(p.z||0)*width).applyQuaternion(pose);
+ obj.position.set(anchor.x*w-w/2,h/2-anchor.y*h,0).add(offset);
+ obj.quaternion.copy(pose).multiply(correction);
+ obj.scale.setScalar(width*p.scale);
+
 });v.renderer.render(v.scene,v.camera);ctx.drawImage(v.renderer.domElement,0,0,w,h);if(debug){for(const {f} of faces){for(const k of [10,33,263,1,152,234,454]){ctx.fillStyle='#00ff00';ctx.beginPath();ctx.arc(f[k].x*w,f[k].y*h,3,0,Math.PI*2);ctx.fill();}const a=f[settings(i,effect).anchor];ctx.strokeStyle='#ff00ff';ctx.strokeRect(a.x*w-5,a.y*h-5,10,10);}}});}
  inputCtx.drawImage(source,0,0,w,h);contexts.forEach(c=>c.drawImage(input,0,0,w,h));requestAnimationFrame(frame);const stream=canvases[0].captureStream(fps);raw.getAudioTracks().forEach(t=>stream.addTrack(t));return {setEffect:async(name)=>{effect=name;await load(name)},stream,preview:lite?new MediaStream(stream.getVideoTracks()):canvases[1].captureStream(fps)};
 }
