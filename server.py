@@ -1,7 +1,7 @@
 import os, secrets, asyncio, json, urllib.request, urllib.error, logging
 log = logging.getLogger("uvicorn.error")
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 app=FastAPI()
@@ -9,11 +9,14 @@ app.mount("/assets", StaticFiles(directory="static"), name="assets")
 names={1:"Milano",2:"Napoli",3:"Roma"}
 peers={}
 KEY=os.getenv('ROOM_KEY','')
+BUILD=os.getenv('RENDER_GIT_COMMIT') or secrets.token_hex(12)
+@app.get('/version')
+def version(): return JSONResponse({'version':BUILD},headers={'Cache-Control':'no-store'})
 def authorized(key): return bool(KEY) and secrets.compare_digest(key,KEY)
 @app.get('/')
 def home(): return {'status':'online','project':'Ultra Interactive'}
 @app.get('/totem')
-def totem(): return FileResponse('static/totem.html')
+def totem(): return HTMLResponse(open('static/totem.html',encoding='utf-8').read().replace('__BUILD_VERSION__',BUILD),headers={'Cache-Control':'no-store'})
 @app.get('/ice')
 async def ice(key:str):
  if not authorized(key): raise HTTPException(403)
