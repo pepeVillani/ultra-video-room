@@ -9,7 +9,8 @@ export async function setupAR(raw,id,key,lite=false,options={}){
  const canvases=(lite||options.variant?[0]:[0,1]).map(()=>Object.assign(document.createElement('canvas'),{width:w,height:h}));const contexts=canvases.map(c=>c.getContext('2d'));
  let model,THREE,loader,views=[],effect='none',generation=0,faces=[],last=-1,lastDetect=0;
  const presets=DEFAULTS;
- const calibration=options.calibration||await fetch('/assets/calibration.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).catch(()=>({}));
+ const calibration=options.calibration||await fetch('/assets/calibration.json?v='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).catch(e=>{console.error('[AR] calibration.json no disponible',e);return {}});
+ console.info('[AR] calibración cargada',calibration,'modo',lite?'LOW / soft':'HIGH / soft + flat');
  const variant=i=>options.variant||(i?'flat':'soft');
  const settings=(i,name)=>({...presets[name],...calibration[variant(i)]?.[name]});
 
@@ -42,5 +43,5 @@ export async function setupAR(raw,id,key,lite=false,options={}){
  obj.scale.setScalar(width*p.scale);
 
 });v.renderer.render(v.scene,v.camera);ctx.drawImage(v.renderer.domElement,0,0,w,h);if(debug){for(const {f} of faces){for(const k of [10,33,263,1,152,234,454]){ctx.fillStyle='#00ff00';ctx.beginPath();ctx.arc(f[k].x*w,f[k].y*h,3,0,Math.PI*2);ctx.fill();}const a=f[settings(i,effect).anchor];ctx.strokeStyle='#ff00ff';ctx.strokeRect(a.x*w-5,a.y*h-5,10,10);}}});}
- inputCtx.drawImage(source,0,0,w,h);contexts.forEach(c=>c.drawImage(input,0,0,w,h));requestAnimationFrame(frame);const stream=canvases[0].captureStream(fps);raw.getAudioTracks().forEach(t=>stream.addTrack(t));return {setEffect:async(name)=>{effect=name;await load(name)},stream,preview:lite?new MediaStream(stream.getVideoTracks()):canvases[1].captureStream(fps)};
+ inputCtx.drawImage(source,0,0,w,h);contexts.forEach(c=>c.drawImage(input,0,0,w,h));requestAnimationFrame(frame);const stream=canvases[0].captureStream(fps);raw.getAudioTracks().forEach(t=>stream.addTrack(t));return {setEffect:async(name)=>{if(effect===name&&!options.manual)return;if(effect===name&&!options.variant)return;effect=name;await load(name)},stream,preview:lite?new MediaStream(stream.getVideoTracks()):canvases[1].captureStream(fps)};
 }

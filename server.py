@@ -39,20 +39,33 @@ async def ice(key:str):
  return await asyncio.to_thread(fetch)
 async def broadcast():
  for ws in list(peers.values()):
-  try: await ws.send_json({'type':'peers','ids':list(peers),'names':names})
+  try: await ws.send_json({'type':'peers','ids':list(peers),'names':names,'effects':effects})
   except Exception: pass
 @app.websocket('/ws/{id}')
 async def socket(ws:WebSocket,id:int):
  if id not in (1,2,3) or not authorized(ws.query_params.get('key','')): await ws.close(code=1008); return
  await ws.accept()
- old=peers.get(id); peers[id]=ws
- if old: await old.close(code=4000)
+ old=peers.get(id)
+ peers[id]=ws
+ if old and old is not ws:
+  try: await old.close(code=4000)
+  except Exception: pass
  await broadcast()
+ if old:
+  for n,target in list(peers.items()):
+   if n!=id:
+    try: await target.send_json({'type':'peer-reset','from':id})
+    except Exception: pass
  try:
-  while True:
-   msg=await ws.receive_json(); target=peers.get(msg.get('to'))
-   if target and msg.get('type') in ('offer','answer','ice'):
-    await target.send_json({'type':msg['type'],'from':id,'data':msg.get('data')})
+  while peers.get(id) is ws:
+   msg=await ws.receive_json()
+   if peers.get(id) is not ws: break
+   if msg.get('type')=='ping':
+    await ws.send_json({'type':'pong'}); continue
+   target=peers.get(msg.get('to'))
+   if target and msg.get('type') in ('offer','answer','ice','reconnect'):
+    try: await target.send_json({'type':msg['type'],'from':id,'data':msg.get('data')})
+    except Exception: pass
  except (WebSocketDisconnect,RuntimeError): pass
  finally:
   if peers.get(id) is ws: peers.pop(id); await broadcast()
@@ -70,6 +83,9 @@ async def set_effect(id:int,effect:str,key:str):
  if not authorized(key): raise HTTPException(403)
  if id not in effects or effect not in EFFECTS: raise HTTPException(400)
  effects[id]=effect
+ for ws in list(peers.values()):
+  try: await ws.send_json({'type':'effects','effects':effects})
+  except Exception: pass
  return {'ok':True}
 
 class NameInput(BaseModel):
