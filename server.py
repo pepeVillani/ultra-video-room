@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 app=FastAPI()
 app.mount("/assets", StaticFiles(directory="static"), name="assets")
-names={i:f"Estación {i}" for i in (1,2,3)}
+names={1:"Milano",2:"Napoli",3:"Roma"}
 peers={}
 KEY=os.getenv('ROOM_KEY','')
 def authorized(key): return bool(KEY) and secrets.compare_digest(key,KEY)
@@ -45,6 +45,8 @@ async def broadcast():
 async def socket(ws:WebSocket,id:int):
  if id not in (1,2,3) or not authorized(ws.query_params.get('key','')): await ws.close(code=1008); return
  await ws.accept()
+ name=ws.query_params.get('name','').strip()
+ if name and len(name)<=40: names[id]=name
  old=peers.get(id)
  peers[id]=ws
  if old and old is not ws:
