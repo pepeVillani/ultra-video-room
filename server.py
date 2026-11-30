@@ -52,3 +52,18 @@ async def socket(ws:WebSocket,id:int):
  except (WebSocketDisconnect,RuntimeError): pass
  finally:
   if peers.get(id) is ws: peers.pop(id); await broadcast()
+
+EFFECTS={'none','glasses','crown','hat','mask'}
+effects={1:'none',2:'none',3:'none'}
+@app.get('/tablet')
+def tablet(): return FileResponse('static/tablet.html')
+@app.get('/effects')
+def get_effects(key:str):
+ if not authorized(key): raise HTTPException(403)
+ return effects
+@app.post('/effects/{id}/{effect}')
+async def set_effect(id:int,effect:str,key:str):
+ if not authorized(key): raise HTTPException(403)
+ if id not in effects or effect not in EFFECTS: raise HTTPException(400)
+ effects[id]=effect
+ return {'ok':True}
