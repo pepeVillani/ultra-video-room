@@ -2,7 +2,11 @@ import os, secrets, asyncio, json, urllib.request, urllib.error, logging
 log = logging.getLogger("uvicorn.error")
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 app=FastAPI()
+app.mount("/assets", StaticFiles(directory="static"), name="assets")
+names={i:f"Estación {i}" for i in (1,2,3)}
 peers={}
 KEY=os.getenv('ROOM_KEY','')
 def authorized(key): return bool(KEY) and secrets.compare_digest(key,KEY)
@@ -35,7 +39,7 @@ async def ice(key:str):
  return await asyncio.to_thread(fetch)
 async def broadcast():
  for ws in list(peers.values()):
-  try: await ws.send_json({'type':'peers','ids':list(peers)})
+  try: await ws.send_json({'type':'peers','ids':list(peers),'names':names})
   except Exception: pass
 @app.websocket('/ws/{id}')
 async def socket(ws:WebSocket,id:int):
@@ -53,7 +57,7 @@ async def socket(ws:WebSocket,id:int):
  finally:
   if peers.get(id) is ws: peers.pop(id); await broadcast()
 
-EFFECTS={'none','glasses','crown','hat','mask'}
+EFFECTS={'orecchini-a-pallina', 'sopracciglia-xxl', 'occhiali-enormi-buffi', 'ciuffo-pop', 'barba-lunghissima', 'cappello-di-natale', 'coroncina-di-agrifoglio', 'none', 'baffi-e-naso-da-coniglio', 'cappello-da-elfo', 'guance-a-cuore', 'orecchie-da-cervo'}
 effects={1:'none',2:'none',3:'none'}
 @app.get('/tablet')
 def tablet(): return FileResponse('static/tablet.html')
@@ -67,3 +71,19 @@ async def set_effect(id:int,effect:str,key:str):
  if id not in effects or effect not in EFFECTS: raise HTTPException(400)
  effects[id]=effect
  return {'ok':True}
+
+class NameInput(BaseModel):
+ name: str
+@app.post('/names/{id}')
+async def set_name(id:int, body:NameInput,key:str):
+ if not authorized(key): raise HTTPException(403)
+ if id not in names or not body.name.strip() or len(body.name)>40: raise HTTPException(400)
+ names[id]=body.name.strip()
+ for ws in list(peers.values()):
+  try: await ws.send_json({'type':'names','names':names})
+  except Exception: pass
+ return {'ok':True}
+@app.get('/names')
+def get_names(key:str):
+ if not authorized(key): raise HTTPException(403)
+ return names
