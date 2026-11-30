@@ -103,3 +103,12 @@ async def set_name(id:int, body:NameInput,key:str):
 def get_names(key:str):
  if not authorized(key): raise HTTPException(403)
  return names
+
+@app.post('/print/{id}')
+async def request_print(id:int,key:str):
+ if not authorized(key): raise HTTPException(403)
+ ws=peers.get(id)
+ if ws is None: raise HTTPException(409,detail='Totem offline')
+ try: await ws.send_json({'type':'print'})
+ except Exception: raise HTTPException(409,detail='Totem offline') from None
+ return {'ok':True}
