@@ -1,4 +1,5 @@
-import os, secrets, asyncio, json, urllib.request
+import os, secrets, asyncio, json, urllib.request, urllib.error, logging
+log = logging.getLogger("uvicorn.error")
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.responses import FileResponse
 app=FastAPI()
@@ -12,11 +13,25 @@ def totem(): return FileResponse('static/totem.html')
 @app.get('/ice')
 async def ice(key:str):
  if not authorized(key): raise HTTPException(403)
- token=os.getenv('TURN_TOKEN_ID'); api=os.getenv('TURN_API_TOKEN')
+ token=os.getenv('TURN_TOKEN_ID','').strip(); api=os.getenv('TURN_API_TOKEN','').strip()
  if not token or not api: return {'iceServers':[{'urls':'stun:stun.cloudflare.com:3478'}]}
  def fetch():
-  req=urllib.request.Request(f'https://rtc.live.cloudflare.com/v1/turn/keys/{token}/credentials/generate-ice-servers',data=b'{"ttl":86400}',headers={'Authorization':f'Bearer {api}','Content-Type':'application/json'})
-  with urllib.request.urlopen(req,timeout=10) as r: return json.load(r)
+  req=urllib.request.Request(
+   f'https://rtc.live.cloudflare.com/v1/turn/keys/{token}/credentials/generate-ice-servers',
+   data=json.dumps({'ttl':86400}).encode('utf-8'),
+   headers={'Authorization':f'Bearer {api}','Content-Type':'application/json','Accept':'application/json','User-Agent':'UltraVideoRoom/1.1'}, method='POST')
+  try:
+   with urllib.request.urlopen(req,timeout=15) as r:
+    result=json.load(r)
+    if not result.get('iceServers'): raise ValueError('Missing iceServers')
+    log.info('Cloudflare TURN OK')
+    return result
+  except urllib.error.HTTPError as e:
+   log.error('Cloudflare TURN HTTP %s; CF-RAY=%s; token lengths=%s/%s',e.code,e.headers.get('CF-RAY'),len(token),len(api))
+   raise HTTPException(502,detail=f'Cloudflare TURN HTTP {e.code}') from None
+  except (urllib.error.URLError,TimeoutError,ValueError) as e:
+   log.error('Cloudflare TURN failure: %s',type(e).__name__)
+   raise HTTPException(502,detail='Cloudflare TURN connection or response error') from None
  return await asyncio.to_thread(fetch)
 async def broadcast():
  for ws in list(peers.values()):
