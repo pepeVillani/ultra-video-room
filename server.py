@@ -1,4 +1,4 @@
-import os, secrets, asyncio, json, urllib.request, urllib.error, logging
+import os, secrets, asyncio, json, time, urllib.request, urllib.error, logging
 log = logging.getLogger("uvicorn.error")
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
@@ -67,6 +67,11 @@ async def socket(ws:WebSocket,id:int):
    if peers.get(id) is not ws: break
    if msg.get('type')=='ping':
     await ws.send_json({'type':'pong'}); continue
+   if msg.get('type')=='print-ready':
+    job=print_job
+    if job and msg.get('job')==job['id'] and job['targets'].get(id) is ws:
+     job['ready'][id]=msg.get('ready') is True
+    continue
    target=peers.get(msg.get('to'))
    if target and msg.get('type') in ('offer','answer','ice','reconnect'):
     try: await target.send_json({'type':msg['type'],'from':id,'data':msg.get('data')})
@@ -109,11 +114,41 @@ def get_names(key:str):
  if not authorized(key): raise HTTPException(403)
  return names
 
+print_job=None
+print_lock=asyncio.Lock()
+print_until=0.0
+@app.get('/clock')
+def clock(key:str):
+ if not authorized(key): raise HTTPException(403)
+ return JSONResponse({'now':int(time.time()*1000)},headers={'Cache-Control':'no-store'})
+
 @app.post('/print/{id}')
 async def request_print(id:int,key:str):
+ global print_job,print_until
  if not authorized(key): raise HTTPException(403)
- ws=peers.get(id)
- if ws is None: raise HTTPException(409,detail='Totem offline')
- try: await ws.send_json({'type':'print'})
- except Exception: raise HTTPException(409,detail='Totem offline') from None
- return {'ok':True}
+ if id not in (1,2,3): raise HTTPException(400)
+ if print_lock.locked() or time.monotonic()<print_until: raise HTTPException(409,detail='Stampa in corso')
+ async with print_lock:
+  if time.monotonic()<print_until: raise HTTPException(409,detail='Stampa in corso')
+  if set(peers)!={1,2,3}: raise HTTPException(409,detail='Attendere tutti e tre i totem')
+  job={'id':secrets.token_hex(12),'targets':dict(peers),'ready':{}}
+  print_job=job
+  committed=False
+  async def emit(message):
+   await asyncio.wait_for(asyncio.gather(*(w.send_json(message) for w in job['targets'].values())),timeout=2)
+  try:
+   await emit({'type':'print-prepare','job':job['id']})
+   deadline=time.monotonic()+6
+   while len(job['ready'])<3 and time.monotonic()<deadline and False not in job['ready'].values(): await asyncio.sleep(.05)
+   if job['ready']!={1:True,2:True,3:True} or any(peers.get(n) is not w for n,w in job['targets'].items()): raise HTTPException(409,detail='Telecamere non pronte')
+   capture_at=int(time.time()*1000)+4500
+   print_until=time.monotonic()+18
+   await emit({'type':'print','job':job['id'],'captureAt':capture_at})
+   committed=True
+   return {'ok':True,'job':job['id'],'captureAt':capture_at}
+  except (RuntimeError,asyncio.TimeoutError,WebSocketDisconnect): raise HTTPException(409,detail='Connessione non disponibile') from None
+  finally:
+   if not committed:
+    try: await emit({'type':'print-cancel','job':job['id']})
+    except Exception: pass
+   print_job=None
