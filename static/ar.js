@@ -36,6 +36,14 @@ export async function setupAR(raw,id,key,lite=false,options={}){
    const le=f[33],re=f[263];
    pose.setFromAxisAngle(new THREE.Vector3(0,0,1),-Math.atan2((re.y-le.y)*h,(re.x-le.x)*w));
  }
+ // Lock dynamic head roll by default; preserve calibrated model rotation.
+ const mode=new URLSearchParams(location.search).get('arrot')||'noz';
+ if(mode==='fixed') pose.identity();
+ else if(mode!=='full'){
+   const locked=new THREE.Euler().setFromQuaternion(pose,'YXZ');
+   locked.z=0;
+   pose.setFromEuler(locked).normalize();
+ }
  const correction=new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rx*Math.PI/180,p.ry*Math.PI/180,p.rz*Math.PI/180,'ZYX'));
  const offset=new THREE.Vector3(p.x*width,-p.y*width,(p.z||0)*width).applyQuaternion(pose);
  obj.position.set(anchor.x*w-w/2,h/2-anchor.y*h,0).add(offset);
