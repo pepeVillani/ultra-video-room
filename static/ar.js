@@ -3,7 +3,7 @@ export async function setupAR(raw,id,key,lite=false,options={}){
  const source=document.createElement('video');source.muted=true;source.playsInline=true;source.srcObject=raw;await source.play();
  const ratio=Math.min(1,(lite?640:1280)/Math.max(source.videoWidth,source.videoHeight));
  const w=Math.max(2,Math.round(source.videoWidth*ratio/2)*2),h=Math.max(2,Math.round(source.videoHeight*ratio/2)*2);
- const fps=lite?15:25, faceCount=lite?1:2;
+ const fps=lite?15:25, faceCount=options.variant?1:3;
  const input=Object.assign(document.createElement('canvas'),{width:w,height:h});const inputCtx=input.getContext('2d');
  const debug=options.debug||new URLSearchParams(location.search).get('ardebug')==='1';
  const canvases=(lite||options.variant?[0]:[0,1]).map(()=>Object.assign(document.createElement('canvas'),{width:w,height:h}));const contexts=canvases.map(c=>c.getContext('2d'));

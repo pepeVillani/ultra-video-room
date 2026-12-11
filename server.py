@@ -143,7 +143,8 @@ async def request_print(id:int,key:str):
    while len(job['ready'])<3 and time.monotonic()<deadline and False not in job['ready'].values(): await asyncio.sleep(.05)
    if job['ready']!={1:True,2:True,3:True} or any(peers.get(n) is not w for n,w in job['targets'].items()): raise HTTPException(409,detail='Telecamere non pronte')
    capture_at=int(time.time()*1000)+4500
-   print_until=time.monotonic()+18
+   print_until=time.monotonic()+32
+   photo_jobs[job['id']]=time.time()
    await emit({'type':'print','job':job['id'],'captureAt':capture_at})
    committed=True
    return {'ok':True,'job':job['id'],'captureAt':capture_at}
@@ -153,3 +154,53 @@ async def request_print(id:int,key:str):
     try: await emit({'type':'print-cancel','job':job['id']})
     except Exception: pass
    print_job=None
+
+# Private-by-link photo gallery, temporary storage outside static assets.
+from pathlib import Path
+from fastapi import Request
+from fastapi.responses import Response
+import re, io, qrcode
+PHOTO_DIR=Path(os.getenv('PHOTO_DIR','/tmp/edison-photos'))
+PHOTO_DIR.mkdir(parents=True,exist_ok=True)
+PHOTO_TTL=86400
+photo_jobs={}
+def photo_path(job,station):
+ if not re.fullmatch(r'[a-f0-9]{24}',job) or station not in (1,2,3): raise HTTPException(404)
+ return PHOTO_DIR/f'{job}-{station}.jpg'
+def clean_photos():
+ now=time.time()
+ for p in PHOTO_DIR.glob('*.jpg'):
+  if now-p.stat().st_mtime>PHOTO_TTL: p.unlink(missing_ok=True)
+ for j,t in list(photo_jobs.items()):
+  if now-t>120: photo_jobs.pop(j,None)
+@app.post('/photo/{job}/{station}')
+async def save_photo(job:str,station:int,key:str,request:Request):
+ if not authorized(key): raise HTTPException(403)
+ clean_photos()
+ p=photo_path(job,station)
+ if job not in photo_jobs: raise HTTPException(404)
+ data=bytearray()
+ async for chunk in request.stream():
+  data.extend(chunk)
+  if len(data)>5_000_000: raise HTTPException(413)
+ if not data.startswith(b'\xff\xd8') or not data.endswith(b'\xff\xd9'): raise HTTPException(400)
+ p.write_bytes(data)
+ return {'url':f'/gallery/{job}/{station}'}
+@app.get('/photo/{job}/{station}')
+def get_photo(job:str,station:int,download:bool=False):
+ p=photo_path(job,station)
+ if not p.exists() or time.time()-p.stat().st_mtime>PHOTO_TTL: raise HTTPException(404)
+ return FileResponse(p,media_type='image/jpeg',filename='VivaEdison.jpg' if download else None,headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex'})
+@app.get('/qr/{job}/{station}')
+def photo_qr(job:str,station:int,request:Request):
+ p=photo_path(job,station)
+ if not p.exists(): raise HTTPException(404)
+ url=str(request.base_url).rstrip('/')+f'/gallery/{job}/{station}'
+ # Render terminates HTTPS at its proxy.
+ if os.getenv('RENDER'): url=url.replace('http://','https://',1)
+ b=io.BytesIO();qrcode.make(url).save(b,format='PNG');return Response(b.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
+@app.get('/gallery/{job}/{station}')
+def gallery(job:str,station:int):
+ p=photo_path(job,station)
+ if not p.exists() or time.time()-p.stat().st_mtime>PHOTO_TTL: raise HTTPException(404,detail='Foto non disponibile')
+ return HTMLResponse(Path('static/gallery.html').read_text().replace('__PHOTO__',f'/photo/{job}/{station}'),headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'})
