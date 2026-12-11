@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 app=FastAPI()
 app.mount("/assets", StaticFiles(directory="static"), name="assets")
-names={1:"Milano",2:"Napoli",3:"Roma"}
+names={1:"Milano",2:"Napoli",3:"Torino"}
 peers={}
 KEY=os.getenv('ROOM_KEY','')
 BUILD=os.getenv('RENDER_GIT_COMMIT') or secrets.token_hex(12)
@@ -49,6 +49,7 @@ async def socket(ws:WebSocket,id:int):
  if id not in (1,2,3) or not authorized(ws.query_params.get('key','')): await ws.close(code=1008); return
  await ws.accept()
  name=ws.query_params.get('name','').strip()
+ if id==3 and name.casefold()=='roma': name='Torino'
  if name and len(name)<=40: names[id]=name
  old=peers.get(id)
  peers[id]=ws
@@ -104,7 +105,7 @@ class NameInput(BaseModel):
 async def set_name(id:int, body:NameInput,key:str):
  if not authorized(key): raise HTTPException(403)
  if id not in names or not body.name.strip() or len(body.name)>40: raise HTTPException(400)
- names[id]=body.name.strip()
+ names[id]='Torino' if id==3 and body.name.strip().casefold()=='roma' else body.name.strip()
  for ws in list(peers.values()):
   try: await ws.send_json({'type':'names','names':names})
   except Exception: pass
