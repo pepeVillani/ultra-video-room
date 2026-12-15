@@ -8,6 +8,7 @@ app=FastAPI()
 app.mount("/assets", StaticFiles(directory="static"), name="assets")
 names={1:"Milano",2:"Napoli",3:"Torino"}
 peers={}
+modes={1:"waiting",2:"waiting",3:"waiting"}
 KEY=os.getenv('ROOM_KEY','')
 BUILD=os.getenv('RENDER_GIT_COMMIT') or secrets.token_hex(12)
 @app.get('/version')
@@ -42,7 +43,7 @@ async def ice(key:str):
  return await asyncio.to_thread(fetch)
 async def broadcast():
  for ws in list(peers.values()):
-  try: await ws.send_json({'type':'peers','ids':list(peers),'names':names,'effects':effects})
+  try: await ws.send_json({'type':'peers','ids':list(peers),'names':names,'effects':effects,'modes':modes})
   except Exception: pass
 @app.websocket('/ws/{id}')
 async def socket(ws:WebSocket,id:int):
@@ -53,6 +54,7 @@ async def socket(ws:WebSocket,id:int):
  if name and len(name)<=40: names[id]=name
  old=peers.get(id)
  peers[id]=ws
+ modes[id]="waiting"
  if old and old is not ws:
   try: await old.close(code=4000)
   except Exception: pass
@@ -85,6 +87,18 @@ EFFECTS={'orecchini-a-pallina', 'sopracciglia-xxl', 'occhiali-enormi-buffi', 'ci
 effects={1:'none',2:'none',3:'none'}
 @app.get('/tablet')
 def tablet(): return FileResponse('static/tablet.html')
+@app.get('/modes')
+def get_modes(key:str):
+ if not authorized(key): raise HTTPException(403)
+ return JSONResponse(modes,headers={'Cache-Control':'no-store'})
+@app.post('/modes/{id}/{mode}')
+async def set_mode(id:int,mode:str,key:str):
+ if not authorized(key): raise HTTPException(403)
+ if id not in modes or mode not in ('waiting','call'): raise HTTPException(400)
+ if id not in peers: raise HTTPException(409,detail='Totem non connesso')
+ modes[id]=mode
+ await peers[id].send_json({'type':'mode','mode':mode})
+ return {'ok':True}
 @app.get('/effects')
 def get_effects(key:str):
  if not authorized(key): raise HTTPException(403)
@@ -185,18 +199,34 @@ async def save_photo(job:str,station:int,key:str,request:Request):
   data.extend(chunk)
   if len(data)>5_000_000: raise HTTPException(413)
  if not data.startswith(b'\xff\xd8') or not data.endswith(b'\xff\xd9'): raise HTTPException(400)
- p.write_bytes(data)
+ from PIL import Image
+ try:
+  with Image.open(io.BytesIO(data)) as im:
+   if im.size!=(1240,1844): raise ValueError('size')
+   im.load()
+   strip=im.crop((0,0,620,1844)).convert('RGB')
+   buf=io.BytesIO(); strip.save(buf,format='JPEG',quality=95)
+ except (OSError,ValueError): raise HTTPException(400,detail='Foto non valida')
+ p.write_bytes(buf.getvalue())
  return {'url':f'/gallery/{job}/{station}'}
 @app.get('/photo/{job}/{station}')
 def get_photo(job:str,station:int,download:bool=False):
  p=photo_path(job,station)
  if not p.exists() or time.time()-p.stat().st_mtime>PHOTO_TTL: raise HTTPException(404)
+ # Support photos uploaded before V30 as well.
+ from PIL import Image
+ with Image.open(p) as im:
+  if im.size==(1240,1844):
+   b=io.BytesIO(); im.crop((0,0,620,1844)).convert('RGB').save(b,format='JPEG',quality=95)
+   headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex'}
+   if download: headers['Content-Disposition']='attachment; filename="VivaEdison.jpg"'
+   return Response(b.getvalue(),media_type='image/jpeg',headers=headers)
  return FileResponse(p,media_type='image/jpeg',filename='VivaEdison.jpg' if download else None,headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex'})
 @app.get('/qr/{job}/{station}')
 def photo_qr(job:str,station:int,request:Request):
  p=photo_path(job,station)
  if not p.exists(): raise HTTPException(404)
- url=str(request.base_url).rstrip('/')+f'/gallery/{job}/{station}'
+ url=os.getenv('PUBLIC_BASE_URL','https://ultra-video-room.onrender.com' if os.getenv('RENDER') else str(request.base_url)).rstrip('/')+f'/gallery/{job}/{station}'
  # Render terminates HTTPS at its proxy.
  if os.getenv('RENDER'): url=url.replace('http://','https://',1)
  b=io.BytesIO();qrcode.make(url).save(b,format='PNG');return Response(b.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
