@@ -205,3 +205,48 @@ def gallery(job:str,station:int):
  p=photo_path(job,station)
  if not p.exists() or time.time()-p.stat().st_mtime>PHOTO_TTL: raise HTTPException(404,detail='Foto non disponibile')
  return HTMLResponse(Path('static/gallery.html').read_text().replace('__PHOTO__',f'/photo/{job}/{station}'),headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'})
+
+# Live calibration: persistent disk recommended; never overwrite bundled defaults.
+import math, tempfile, threading
+CAL_PATH=Path(os.getenv('CALIBRATION_PATH','/tmp/edison-calibration.json'))
+CAL_DEFAULT=Path('static/calibration.json')
+CAL_LOCK=threading.Lock()
+CAL_RANGES={'anchor':(0,477),'scale':(.1,4),'x':(-2,2),'y':(-2,2),'z':(-2,2),'rx':(-180,180),'ry':(-180,180),'rz':(-180,180)}
+def read_calibration():
+ return json.loads((CAL_PATH if CAL_PATH.exists() else CAL_DEFAULT).read_text(encoding='utf-8'))
+@app.get('/api/calibration')
+def get_calibration():
+ return JSONResponse(read_calibration(),headers={'Cache-Control':'no-store'})
+@app.put('/api/calibration')
+async def put_calibration(request:Request):
+ admin=os.getenv('CALIBRATION_ADMIN_KEY','')
+ if not admin or not secrets.compare_digest(request.headers.get('X-Calibration-Key',''),admin): raise HTTPException(403,detail='Clave de calibración incorrecta o no configurada')
+ raw=bytearray()
+ async for chunk in request.stream():
+  raw.extend(chunk)
+  if len(raw)>65536: raise HTTPException(413)
+ try:
+  data=json.loads(raw); base=json.loads(CAL_DEFAULT.read_text(encoding='utf-8'))
+  if set(data)!=set(base): raise ValueError()
+  for variant, models in base.items():
+   if set(data[variant])!=set(models): raise ValueError()
+   for name in models:
+    p=data[variant][name]
+    if not isinstance(p,dict) or not set(('anchor','scale','x','y','rx','ry','rz')).issubset(p): raise ValueError()
+    for k,v in p.items():
+     if k in ('followX','followY','followZ'):
+      if type(v) is not bool: raise ValueError()
+     elif k in CAL_RANGES:
+      lo,hi=CAL_RANGES[k]
+      if type(v) not in (int,float) or not math.isfinite(v) or not lo<=v<=hi or (k=='anchor' and int(v)!=v): raise ValueError()
+     else: raise ValueError()
+ except (ValueError,TypeError,KeyError,AttributeError,OverflowError): raise HTTPException(400,detail='Calibración inválida')
+ with CAL_LOCK:
+  CAL_PATH.parent.mkdir(parents=True,exist_ok=True)
+  fd,tmp=tempfile.mkstemp(dir=CAL_PATH.parent)
+  try:
+   with os.fdopen(fd,'w',encoding='utf-8') as f: json.dump(data,f,ensure_ascii=False,indent=2); f.flush(); os.fsync(f.fileno())
+   os.replace(tmp,CAL_PATH)
+  finally:
+   if os.path.exists(tmp): os.unlink(tmp)
+ return {'ok':True}
