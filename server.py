@@ -132,22 +132,22 @@ async def request_print(id:int,key:str):
  async with print_lock:
   if time.monotonic()<print_until: raise HTTPException(409,detail='Stampa in corso')
   if set(peers)!={1,2,3}: raise HTTPException(409,detail='Attendere tutti e tre i totem')
-  job={'id':secrets.token_hex(12),'targets':dict(peers),'ready':{}}
+  job={'id':secrets.token_hex(12),'targets':dict(peers),'ready':{},'requester':id}
   print_job=job
   committed=False
   async def emit(message):
    await asyncio.wait_for(asyncio.gather(*(w.send_json(message) for w in job['targets'].values())),timeout=2)
   try:
-   await emit({'type':'print-prepare','job':job['id']})
+   await emit({'type':'print-prepare','job':job['id'],'requester':id})
    deadline=time.monotonic()+6
    while len(job['ready'])<3 and time.monotonic()<deadline and False not in job['ready'].values(): await asyncio.sleep(.05)
    if job['ready']!={1:True,2:True,3:True} or any(peers.get(n) is not w for n,w in job['targets'].items()): raise HTTPException(409,detail='Telecamere non pronte')
    capture_at=int(time.time()*1000)+4500
    print_until=time.monotonic()+32
-   photo_jobs[job['id']]=time.time()
-   await emit({'type':'print','job':job['id'],'captureAt':capture_at})
+   photo_jobs[job['id']]=(time.time(),id)
+   await emit({'type':'print','job':job['id'],'captureAt':capture_at,'requester':id})
    committed=True
-   return {'ok':True,'job':job['id'],'captureAt':capture_at}
+   return {'ok':True,'job':job['id'],'captureAt':capture_at,'requester':id}
   except (RuntimeError,asyncio.TimeoutError,WebSocketDisconnect): raise HTTPException(409,detail='Connessione non disponibile') from None
   finally:
    if not committed:
@@ -172,13 +172,14 @@ def clean_photos():
  for p in PHOTO_DIR.glob('*.jpg'):
   if now-p.stat().st_mtime>PHOTO_TTL: p.unlink(missing_ok=True)
  for j,t in list(photo_jobs.items()):
-  if now-t>120: photo_jobs.pop(j,None)
+  if now-t[0]>120: photo_jobs.pop(j,None)
 @app.post('/photo/{job}/{station}')
 async def save_photo(job:str,station:int,key:str,request:Request):
  if not authorized(key): raise HTTPException(403)
  clean_photos()
  p=photo_path(job,station)
  if job not in photo_jobs: raise HTTPException(404)
+ if photo_jobs[job][1]!=station: raise HTTPException(403)
  data=bytearray()
  async for chunk in request.stream():
   data.extend(chunk)
